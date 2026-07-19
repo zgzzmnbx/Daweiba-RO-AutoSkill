@@ -11,6 +11,15 @@
 
 ## 2. RO 技能自动释放控制面板
 
+### Release 下载与安装
+
+GitHub Release 提供两个附件：
+
+1. `大尾巴RO技能自动释放-v0.6.2-【codex】.ahk`：主程序脚本。
+2. `软件安装-热键-功能强大的热键工具-AutoHotkey_2.0.26.zip`：AutoHotkey v2.0.26 安装包。
+
+首次使用时，先解压 AutoHotkey ZIP 并运行其中的 `Install.cmd` 完成安装，再双击主程序脚本。已经安装 AutoHotkey v2 的电脑只需下载主程序脚本。
+
 双击 `大尾巴RO技能自动释放-v0.6.2-【codex】.ahk`，同意 Windows 管理员权限提示后，会出现参数面板。
 
 默认操作：
