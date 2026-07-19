@@ -1,0 +1,13 @@
+# 本地测试、截图和日志
+Codex-Temp/
+
+# Codex 本地工作状态
+.agents/
+.codex/
+
+# Windows / 编辑器临时文件
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*~
