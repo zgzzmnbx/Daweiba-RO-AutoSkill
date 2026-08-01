@@ -1,6 +1,10 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 
+; 关闭 SendEvent 自带的额外按键/鼠标延迟，实际保持时间完全由面板参数控制。
+SetKeyDelay -1, -1
+SetMouseDelay -1
+
 ; RO 当前以管理员权限运行，脚本必须使用相同权限才能发送输入。
 ; RO_AHK_TEST_MODE 仅用于自动语法检查，正常双击运行时不会设置。
 if !A_IsAdmin && EnvGet("RO_AHK_TEST_MODE") != "1"
@@ -14,21 +18,22 @@ if !A_IsAdmin && EnvGet("RO_AHK_TEST_MODE") != "1"
 
 ConfigPath := A_ScriptDir "\大尾巴RO技能自动释放-config.ini"
 GameWindow := "ahk_exe game.exe"
-ScriptVersion := "v0.6.2"       ; 显示在窗口标题和面板右上角的脚本版本号。
+ScriptVersion := "v0.7.0"       ; 显示在窗口标题和面板右上角的脚本版本号。
 
 ; ==================== 内置默认值 ====================
 ; 正常使用时请直接在面板中修改；保存后写入 INI 并立即生效。
 MainFeatureEnabled := true      ; 主技能功能总开关。
+AuxiliaryFeatureEnabled := false ; 主技能运行时是否同步发送辅助键，默认关闭。
 BurstFeatureEnabled := true     ; 限时高速连按功能总开关。
 BuffFeatureEnabled := true      ; 一键 Buff 功能总开关。
 
 TriggerKey := "d"               ; 按住后启动 E、鼠标左键和辅助键循环。
 SkillKey := "e"                 ; 需要后接鼠标左键的主技能键。
 AuxiliaryKey := "a"             ; 自动喝药或单键技能快捷键。
-KeyPressDurationMs := 20         ; E、A 等键每次保持按下的时间。
-SkillReadyDelayMs := 40          ; E 到鼠标左键的间隔。
-MousePressDurationMs := 30       ; 鼠标左键保持按下的时间。
-CycleDelayMs := 60               ; 左键结束后到下一轮 E 的等待时间。
+KeyPressDurationMs := 5          ; E、A 等键每次保持按下的时间。
+SkillReadyDelayMs := 5           ; E 到鼠标左键的间隔。
+MousePressDurationMs := 5        ; 鼠标左键保持按下的时间。
+CycleDelayMs := 5                ; 左键结束后到下一轮 E 的等待时间；四项合计20ms。
 AuxiliaryIntervalMs := 30        ; 按住触发键时，自动发送辅助键的频率。
 
 BurstTriggerKey := "a"          ; 物理按一下这个键，启动限时高速连按。
@@ -45,6 +50,7 @@ BuffIntervalMs := 200            ; Buff 序列中相邻按键的间隔。
 AutomationEnabled := true
 SkillActive := false
 AuxiliaryActive := false
+MainTimerResolutionActive := false
 BurstActive := false
 BurstTriggerHeld := false
 BurstEndTick := 0
@@ -69,7 +75,7 @@ MainGui.Show("w610 h870")
 
 LoadSettings()
 {
-    global MainFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global MainFeatureEnabled, AuxiliaryFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
     global ConfigPath, TriggerKey, SkillKey, AuxiliaryKey
     global KeyPressDurationMs, SkillReadyDelayMs, MousePressDurationMs
     global CycleDelayMs, AuxiliaryIntervalMs
@@ -84,6 +90,7 @@ LoadSettings()
     }
 
     MainFeatureEnabled := IniRead(ConfigPath, "Features", "MainEnabled", MainFeatureEnabled ? 1 : 0) != "0"
+    AuxiliaryFeatureEnabled := IniRead(ConfigPath, "Main", "AuxiliaryEnabled", AuxiliaryFeatureEnabled ? 1 : 0) != "0"
     BurstFeatureEnabled := IniRead(ConfigPath, "Features", "BurstEnabled", BurstFeatureEnabled ? 1 : 0) != "0"
     BuffFeatureEnabled := IniRead(ConfigPath, "Features", "BuffEnabled", BuffFeatureEnabled ? 1 : 0) != "0"
 
@@ -109,7 +116,7 @@ LoadSettings()
 
 WriteSettings()
 {
-    global MainFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global MainFeatureEnabled, AuxiliaryFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
     global ConfigPath, TriggerKey, SkillKey, AuxiliaryKey
     global KeyPressDurationMs, SkillReadyDelayMs, MousePressDurationMs
     global CycleDelayMs, AuxiliaryIntervalMs
@@ -123,6 +130,7 @@ WriteSettings()
 
     IniWrite TriggerKey, ConfigPath, "Main", "TriggerKey"
     IniWrite SkillKey, ConfigPath, "Main", "SkillKey"
+    IniWrite AuxiliaryFeatureEnabled ? 1 : 0, ConfigPath, "Main", "AuxiliaryEnabled"
     IniWrite AuxiliaryKey, ConfigPath, "Main", "AuxiliaryKey"
     IniWrite KeyPressDurationMs, ConfigPath, "Main", "KeyPressDurationMs"
     IniWrite SkillReadyDelayMs, ConfigPath, "Main", "SkillReadyDelayMs"
@@ -220,9 +228,9 @@ BuildGui()
     global KeyPressEdit, SkillReadyEdit, MousePressEdit, CycleDelayEdit, AuxiliaryIntervalEdit
     global BurstTriggerEdit, BurstOutputEdit, BurstDurationEdit, BurstIntervalEdit, BurstPressEdit
     global BuffTriggerEdit, BuffSequenceEdit, BuffIntervalEdit
-    global MainFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
+    global MainFeatureCheckbox, AuxiliaryFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
     global PauseButton, RuntimeStatusText, MainStatusText, BurstStatusText, BuffStatusText
-    global MainFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global MainFeatureEnabled, AuxiliaryFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
     global TriggerKey, SkillKey, AuxiliaryKey
     global KeyPressDurationMs, SkillReadyDelayMs, MousePressDurationMs
     global CycleDelayMs, AuxiliaryIntervalMs
@@ -243,18 +251,24 @@ BuildGui()
     MainGui.AddText("x20 y48 w570", "三个功能可独立开关；参数保存后立即生效，关闭面板时脚本继续运行。")
 
     MainGui.SetFont("s11 w700 c1F2937")
-    MainGui.AddGroupBox("x15 y78 w580 h345", "按住触发：主技能 + 鼠标 + 辅助键")
+    MainGui.AddGroupBox("x15 y78 w580 h345", "按住触发：主技能 + 鼠标（辅助键可选）")
     MainGui.SetFont("s9 w600 c175CD3")
     MainFeatureCheckbox := MainGui.AddCheckbox("x445 y78 w135 " (MainFeatureEnabled ? "Checked" : ""), "启用主技能")
     MainGui.SetFont("s9 w400 c344054")
     AddField("触发键", "按住该键启动全部循环", 108, &TriggerEdit, TriggerKey)
     AddField("主技能键", "先按此键，再单击鼠标左键", 143, &SkillEdit, SkillKey)
-    AddField("辅助键", "同步自动喝药/单键技能", 178, &AuxiliaryEdit, AuxiliaryKey)
+    MainGui.AddText("x35 y182 w175", "辅助键")
+    AuxiliaryEdit := MainGui.AddEdit("x215 y178 w125", AuxiliaryKey)
+    MainGui.SetFont("s9 w600 c175CD3")
+    AuxiliaryFeatureCheckbox := MainGui.AddCheckbox("x355 y178 w185 " (AuxiliaryFeatureEnabled ? "Checked" : ""), "启用辅助键（默认关）")
+    MainGui.SetFont("s9 w400 c344054")
     AddField("按键保持时间（ms）", "主技能键和辅助键的按住时间", 213, &KeyPressEdit, KeyPressDurationMs)
     AddField("技能准备间隔（ms）", "主技能键到鼠标左键", 248, &SkillReadyEdit, SkillReadyDelayMs)
     AddField("左键保持时间（ms）", "鼠标左键按住时间", 283, &MousePressEdit, MousePressDurationMs)
     AddField("下一轮等待（ms）", "左键结束到下一轮主技能键", 318, &CycleDelayEdit, CycleDelayMs)
     AddField("辅助键间隔（ms）", "数字越小越快", 353, &AuxiliaryIntervalEdit, AuxiliaryIntervalMs)
+    MainGui.SetFont("s8 c667085")
+    MainGui.AddText("x35 y393 w540", "速度参考：前四项时间合计不超过 142 ms，理论上可达到每秒 7 轮；当前内置合计 20 ms。")
 
     MainGui.SetFont("s11 w700 c1F2937")
     MainGui.AddGroupBox("x15 y435 w580 h175", "限时高速连按")
@@ -300,6 +314,7 @@ BuildGui()
 
     SaveButton.OnEvent("Click", SaveAndApply)
     MainFeatureCheckbox.OnEvent("Click", ApplyFeatureSwitches)
+    AuxiliaryFeatureCheckbox.OnEvent("Click", ApplyFeatureSwitches)
     BurstFeatureCheckbox.OnEvent("Click", ApplyFeatureSwitches)
     BuffFeatureCheckbox.OnEvent("Click", ApplyFeatureSwitches)
     PauseButton.OnEvent("Click", TogglePause)
@@ -328,12 +343,12 @@ AddBurstField(Label, Y, &ControlVar, Value)
 
 SaveAndApply(*)
 {
-    global MainFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
+    global MainFeatureCheckbox, AuxiliaryFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
     global TriggerEdit, SkillEdit, AuxiliaryEdit
     global KeyPressEdit, SkillReadyEdit, MousePressEdit, CycleDelayEdit, AuxiliaryIntervalEdit
     global BurstTriggerEdit, BurstOutputEdit, BurstDurationEdit, BurstIntervalEdit, BurstPressEdit
     global BuffTriggerEdit, BuffSequenceEdit, BuffIntervalEdit
-    global MainFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global MainFeatureEnabled, AuxiliaryFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
     global TriggerKey, SkillKey, AuxiliaryKey
     global KeyPressDurationMs, SkillReadyDelayMs, MousePressDurationMs
     global CycleDelayMs, AuxiliaryIntervalMs
@@ -378,10 +393,11 @@ SaveAndApply(*)
     }
 
     NewMainEnabled := MainFeatureCheckbox.Value = 1
+    NewAuxiliaryEnabled := AuxiliaryFeatureCheckbox.Value = 1
     NewBurstEnabled := BurstFeatureCheckbox.Value = 1
     NewBuffEnabled := BuffFeatureCheckbox.Value = 1
 
-    MainChanged := NewMainEnabled != MainFeatureEnabled
+    MainChanged := NewMainEnabled != MainFeatureEnabled || NewAuxiliaryEnabled != AuxiliaryFeatureEnabled
         || NewTriggerKey != TriggerKey || NewSkillKey != SkillKey || NewAuxiliaryKey != AuxiliaryKey
         || NewKeyPress != KeyPressDurationMs || NewSkillReady != SkillReadyDelayMs
         || NewMousePress != MousePressDurationMs || NewCycleDelay != CycleDelayMs
@@ -404,6 +420,7 @@ SaveAndApply(*)
     UnregisterDynamicHotkeys()
 
     MainFeatureEnabled := NewMainEnabled
+    AuxiliaryFeatureEnabled := NewAuxiliaryEnabled
     BurstFeatureEnabled := NewBurstEnabled
     BuffFeatureEnabled := NewBuffEnabled
     TriggerKey := NewTriggerKey
@@ -437,16 +454,20 @@ SaveAndApply(*)
 
 ApplyFeatureSwitches(*)
 {
-    global MainFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
-    global MainFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global MainFeatureCheckbox, AuxiliaryFeatureCheckbox, BurstFeatureCheckbox, BuffFeatureCheckbox
+    global MainFeatureEnabled, AuxiliaryFeatureEnabled, BurstFeatureEnabled, BuffFeatureEnabled
+    global SkillActive, AuxiliaryActive
 
     NewMainEnabled := MainFeatureCheckbox.Value = 1
+    NewAuxiliaryEnabled := AuxiliaryFeatureCheckbox.Value = 1
     NewBurstEnabled := BurstFeatureCheckbox.Value = 1
     NewBuffEnabled := BuffFeatureCheckbox.Value = 1
 
     ; 关闭哪一项只停止哪一项，不干扰另外两项。
     if MainFeatureEnabled && !NewMainEnabled
         StopAutomation()
+    else if AuxiliaryFeatureEnabled && !NewAuxiliaryEnabled
+        StopAuxiliary()
     if BurstFeatureEnabled && !NewBurstEnabled
         StopBurst()
     if BuffFeatureEnabled && !NewBuffEnabled
@@ -454,12 +475,18 @@ ApplyFeatureSwitches(*)
     UnregisterDynamicHotkeys()
 
     MainFeatureEnabled := NewMainEnabled
+    AuxiliaryFeatureEnabled := NewAuxiliaryEnabled
     BurstFeatureEnabled := NewBurstEnabled
     BuffFeatureEnabled := NewBuffEnabled
 
     try
     {
         RegisterDynamicHotkeys()
+        if AuxiliaryFeatureEnabled && SkillActive && !AuxiliaryActive
+        {
+            AuxiliaryActive := true
+            SetTimer UseAuxiliary, -1
+        }
         WriteSettings()
         UpdateStatus()
     }
@@ -544,15 +571,18 @@ UnregisterDynamicHotkeys()
 
 StartAutomation(*)
 {
-    global AutomationEnabled, MainFeatureEnabled, SkillActive, AuxiliaryActive
+    global AutomationEnabled, MainFeatureEnabled, AuxiliaryFeatureEnabled
+    global SkillActive, AuxiliaryActive
 
     if !AutomationEnabled || !MainFeatureEnabled || SkillActive
         return
 
+    BeginMainTimerResolution()
     SkillActive := true
-    AuxiliaryActive := true
-    UseAuxiliary()
+    AuxiliaryActive := AuxiliaryFeatureEnabled
     CastSkill()
+    if AuxiliaryActive
+        SetTimer UseAuxiliary, -1
 }
 
 CastSkill()
@@ -568,7 +598,7 @@ CastSkill()
     }
 
     SendConfiguredKey SkillKey, KeyPressDurationMs
-    Sleep SkillReadyDelayMs
+    DllCall("Sleep", "UInt", SkillReadyDelayMs)
 
     if !SkillActive || !GetKeyState(TriggerKey, "P") || !WinActive(GameWindow)
     {
@@ -578,7 +608,7 @@ CastSkill()
 
     SendEvent "{LButton down}"
     LeftButtonHeld := true
-    Sleep MousePressDurationMs
+    DllCall("Sleep", "UInt", MousePressDurationMs)
     ReleaseLeftButton()
 
     if !SkillActive || !GetKeyState(TriggerKey, "P") || !WinActive(GameWindow)
@@ -592,10 +622,12 @@ CastSkill()
 
 UseAuxiliary()
 {
-    global AutomationEnabled, MainFeatureEnabled, AuxiliaryActive, TriggerKey, AuxiliaryKey
+    global AutomationEnabled, MainFeatureEnabled, AuxiliaryFeatureEnabled
+    global AuxiliaryActive, TriggerKey, AuxiliaryKey
     global AuxiliaryIntervalMs, KeyPressDurationMs, GameWindow
 
-    if !AutomationEnabled || !MainFeatureEnabled || !AuxiliaryActive || !GetKeyState(TriggerKey, "P") || !WinActive(GameWindow)
+    if !AutomationEnabled || !MainFeatureEnabled || !AuxiliaryFeatureEnabled
+        || !AuxiliaryActive || !GetKeyState(TriggerKey, "P") || !WinActive(GameWindow)
     {
         StopAuxiliary()
         return
@@ -712,7 +744,7 @@ SendConfiguredKey(KeyName, PressDurationMs)
     ; Event 模式显式按下/松开，增强游戏对短按输入的识别。
     Critical true
     SendEvent "{" KeyName " down}"
-    Sleep PressDurationMs
+    DllCall("Sleep", "UInt", PressDurationMs)
     SendEvent "{" KeyName " up}"
     Critical false
 }
@@ -729,6 +761,25 @@ StopSkill()
     SkillActive := false
     SetTimer CastSkill, 0
     ReleaseLeftButton()
+    EndMainTimerResolution()
+}
+
+BeginMainTimerResolution()
+{
+    global MainTimerResolutionActive
+    if MainTimerResolutionActive
+        return
+    DllCall("Winmm\timeBeginPeriod", "UInt", 1)
+    MainTimerResolutionActive := true
+}
+
+EndMainTimerResolution()
+{
+    global MainTimerResolutionActive
+    if !MainTimerResolutionActive
+        return
+    DllCall("Winmm\timeEndPeriod", "UInt", 1)
+    MainTimerResolutionActive := false
 }
 
 StopAuxiliary()
