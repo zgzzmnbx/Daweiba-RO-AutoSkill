@@ -25,10 +25,13 @@
 
 ### Release 下载与安装
 
-当前 GitHub Release `v0.8.2` 提供两个旧版附件；本地 `v0.11.3` 完成游戏实测后再发布：
+GitHub Release `v0.11.3` 已发布，包含两个正式脚本、对应配置文件和 AutoHotkey v2.0.26 安装包。GitHub 会将中文及特殊字符规范化为 ASCII 下载名，但每个资产的显示标签保留原始中文文件名：
 
-1. `大尾巴RO技能自动释放-v0.6.2-【codex】.ahk`：主程序脚本。
-2. `软件安装-热键-功能强大的热键工具-AutoHotkey_2.0.26.zip`：AutoHotkey v2.0.26 安装包。
+1. `Daweiba-RO-Skill-AutoRelease-v0.7.0.ahk`：对应 `大尾巴RO技能自动释放-v0.7.0-【codex】.ahk`。
+2. `Daweiba-RO-Skill-AutoRelease-config.ini`：主脚本配置。
+3. `Daweiba-RO-Independent-Potion-v0.2.0.ahk`：对应 `大尾巴独立连点(喝药)-v0.2.0-【codex】.ahk`。
+4. `Daweiba-RO-Independent-Potion-config.ini`：独立喝药配置。
+5. `Daweiba-AutoHotkey-v2.0.26.zip`：AutoHotkey v2.0.26 安装包。
 
 首次使用时，先解压 AutoHotkey ZIP 并运行其中的 `Install.cmd` 完成安装，再双击主程序脚本。已经安装 AutoHotkey v2 的电脑只需下载主程序脚本。
 
